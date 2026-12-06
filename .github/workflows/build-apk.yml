@@ -1,0 +1,69 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      - name: Siapkan Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Siapkan Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Pasang Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+      - name: Salin file web ke folder www
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+
+      - name: Buat proyek Android
+        run: |
+          npx cap init "Kamera Pro" com.kamerapro.app --web-dir=www
+          npx cap add android
+
+      - name: Tambah izin kamera dan mikrofon
+        run: |
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
+
+      - name: Buat ikon aplikasi (jika icon.png ada)
+        if: hashFiles('icon.png') != ''
+        run: |
+          mkdir -p assets
+          cp icon.png assets/icon-only.png
+          npm install @capacitor/assets
+          npx capacitor-assets generate --android --iconBackgroundColor '#FFC83D' --iconBackgroundColorDark '#FFC83D'
+
+      - name: Sinkronkan ke Android
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Unggah APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kamera-pro-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
