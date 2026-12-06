@@ -29,7 +29,7 @@ jobs:
       - name: Pasang Capacitor
         run: |
           npm init -y
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor-community/media@8
 
       - name: Salin file web ke folder www
         run: |
