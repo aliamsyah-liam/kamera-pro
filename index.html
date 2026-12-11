@@ -122,11 +122,11 @@ const F=[['Normal','none'],['Hitam putih','grayscale(1) contrast(1.1)'],['Sepia'
 ['Pudar','contrast(.85) brightness(1.15) saturate(.8)'],['Dramatis','contrast(1.4) saturate(1.2) brightness(.9)'],
 ['Noir','grayscale(1) contrast(1.6) brightness(.85)'],['Pop','saturate(2.2) contrast(1.2)'],['Negatif','invert(1)']];
 const RS={'480p':[854,480],'720p':[1280,720],'1080p':[1920,1080],'2K':[2560,1440]};
-const BR={'480p':2.5e6,'720p':5e6,'1080p':8e6,'2K':14e6};
+const BR={'480p':4e6,'720p':8e6,'1080p':12e6,'2K':20e6};
 const TM=[[0,'mati'],[3,'3 dtk'],[10,'10 dtk']];
 const st={res:'720p',face:'environment',f:0,mode:'foto',ti:0,mir:false,stab:1,dz:1,stream:null,rec:null,b:100,c:100,s:100,busy:false,torch:false};
 let media=[],cur=null,raf,rtimer,chunks;
-const v=$('#v'),pv=$('#pv'),cv=$('#cv'),track=()=>st.stream&&st.stream.getVideoTracks()[0];
+const v=$('#v'),pv=$('#pv'),pvx=pv.getContext('2d',{alpha:false,desynchronized:true}),cv=$('#cv'),track=()=>st.stream&&st.stream.getVideoTracks()[0];
 
 const filt=()=>(F[st.f][1]==='none'?'':F[st.f][1]+' ')+`brightness(${st.b}%) contrast(${st.c}%) saturate(${st.s}%)`;
 const idle=()=>st.f===0&&st.b===100&&st.c===100&&st.s===100;
@@ -136,13 +136,13 @@ const pick=(box,el)=>[...box.children].forEach(x=>x.classList.toggle('on',x===el
 
 /* stabilisasi digital: ukur gerak antar frame, lalu geser dan perbesar tampilan agar halus */
 const STB=[null,{z:1.12,k:.18},{z:1.2,k:.1}];
-const SW=128,RG=6,pc=document.createElement('canvas'),pcx=pc.getContext('2d',{willReadFrequently:true});
-let SH=72,pg=null,loopId=0,lastT=-1,rc=null;
+const SW=96,RG=5,pc=document.createElement('canvas'),pcx=pc.getContext('2d',{willReadFrequently:true});
+let SH=54,pg=null,loopId=0,lastT=-1,rc=null,fast=false,odd=0,vx=0,vy=0,fc=0,ft=performance.now(),infoBase='';
 const raw={x:0,y:0},s1={x:0,y:0},sm={x:0,y:0},stab={dx:0,dy:0,z:1};
-function resetStab(){raw.x=raw.y=s1.x=s1.y=sm.x=sm.y=0;stab.dx=stab.dy=0;stab.z=STB[st.stab]?STB[st.stab].z:1;pg=null}
+function resetStab(){raw.x=raw.y=s1.x=s1.y=sm.x=sm.y=0;stab.dx=stab.dy=0;stab.z=STB[st.stab]?STB[st.stab].z:1;vx=vy=0;pg=null}
 function gray(){const w=v.videoWidth,h=v.videoHeight;if(!w)return null;SH=Math.round(SW*h/w);
   if(pc.height!==SH||pc.width!==SW){pc.width=SW;pc.height=SH}
-  pcx.imageSmoothingQuality='high';pcx.drawImage(v,0,0,SW,SH);const d=pcx.getImageData(0,0,SW,SH).data,g=new Uint8Array(SW*SH);
+  pcx.imageSmoothingQuality='medium';pcx.drawImage(v,0,0,SW,SH);const d=pcx.getImageData(0,0,SW,SH).data,g=new Uint8Array(SW*SH);
   for(let i=0,j=0;j<g.length;i+=4,j++)g[j]=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;return g}
 function est(p,c){
   const N=2*RG+1,S=new Float64Array(N*N),M=RG+1;let best=1e12,bi=0,sum=0;
@@ -155,22 +155,26 @@ function est(p,c){
 function step(){
   const L=STB[st.stab];
   if(!L){if(stab.dx||stab.dy||stab.z!==1)resetStab();return}
-  const g=gray();if(!g)return;
-  if(pg&&pg.length===g.length){
-    const [mx,my]=est(pg,g);raw.x+=mx;raw.y+=my;
-    s1.x+=(raw.x-s1.x)*L.k;s1.y+=(raw.y-s1.y)*L.k;
-    sm.x+=(s1.x-sm.x)*L.k;sm.y+=(s1.y-sm.y)*L.k;
+  const skip=fast&&(odd^=1)&&pg;
+  const g=skip?null:gray();if(!skip&&!g)return;
+  if(pg&&(skip||pg.length===g.length)){
+    const k=fast?1-Math.sqrt(1-L.k):L.k;
+    if(skip){raw.x+=vx;raw.y+=vy}
+    else{const [mx,my]=est(pg,g);if(fast){raw.x+=mx-vx;raw.y+=my-vy;vx=mx/2;vy=my/2}else{raw.x+=mx;raw.y+=my}}
+    s1.x+=(raw.x-s1.x)*k;s1.y+=(raw.y-s1.y)*k;
+    sm.x+=(s1.x-sm.x)*k;sm.y+=(s1.y-sm.y)*k;
     const f=v.videoWidth/SW,lx=v.videoWidth*(L.z-1)/2,ly=v.videoHeight*(L.z-1)/2;
     const cx=Math.max(-lx,Math.min(lx,(sm.x-raw.x)*f)),cy=Math.max(-ly,Math.min(ly,(sm.y-raw.y)*f));
     const nx=raw.x+cx/f,ny=raw.y+cy/f;s1.x+=nx-sm.x;s1.y+=ny-sm.y;sm.x=nx;sm.y=ny;
     stab.dx=cx;stab.dy=cy}
-  stab.z=L.z;pg=g}
+  stab.z=L.z;if(g)pg=g}
 /* satu frame = satu hitungan: pratinjau dan rekaman digambar dari frame yang sama, jadi tidak ada selisih waktu */
 function frame(){
+  fc++;const tn=performance.now();if(tn-ft>=1000){$('#info').textContent=(infoBase?infoBase+' · ':'')+Math.round(fc*1000/(tn-ft))+' fps';fc=0;ft=tn}
   step();const W=v.videoWidth;if(!W)return;
   const w=Math.min(W,960),h=Math.round(w*v.videoHeight/W);
   if(pv.width!==w||pv.height!==h){pv.width=w;pv.height=h}
-  draw(pv.getContext('2d'),w,h,false);
+  draw(pvx,w,h,false);
   if(st.rec&&rc){draw(rc.x,cv.width,cv.height,true);rc.t.requestFrame&&rc.t.requestFrame()}}
 function runLoop(){const id=++loopId;
   const f=()=>{if(id!==loopId||!st.stream)return;
@@ -183,12 +187,12 @@ async function start(){
   $('#err').hidden=true;
   const [w,h]=RS[st.res];
   try{
-    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:st.face,width:{ideal:w},height:{ideal:h}},audio:false});
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:st.face,width:{ideal:w},height:{ideal:h},frameRate:{ideal:60}},audio:false});
     st.stream=s;v.srcObject=s;await v.play().catch(()=>{});
     const t=track(),g=t.getSettings(),c=t.getCapabilities?t.getCapabilities():{};
-    st.mir=g.facingMode?g.facingMode==='user':true;paintMir();resetStab();runLoop();
+    st.mir=g.facingMode?g.facingMode==='user':true;paintMir();fast=(g.frameRate||30)>=45;resetStab();runLoop();
     const big=Math.max(g.width||0,g.height||0);
-    $('#info').textContent=big?`${big}×${Math.min(g.width,g.height)}${big<w*.9?' (terdekat)':''}`:'';
+    infoBase=big?`${big}×${Math.min(g.width,g.height)}${big<w*.9?' (terdekat)':''}`:'';$('#info').textContent=infoBase;
     const z=$('#zoom');hw=!!c.zoom;st.dz=1;
     if(hw){z.min=c.zoom.min;z.max=Math.min(c.zoom.max,10);z.step=c.zoom.step||.1;z.value=g.zoom||c.zoom.min}
     else{z.min=1;z.max=5;z.step=.1;z.value=1}
@@ -241,7 +245,7 @@ function shoot(){
 async function startRec(){
   const w=v.videoWidth,h=v.videoHeight,x=cv.getContext('2d');if(!w)return;cv.width=w;cv.height=h;
   const rf=!!(window.CanvasCaptureMediaStreamTrack&&CanvasCaptureMediaStreamTrack.prototype.requestFrame);
-  const out=cv.captureStream(rf?0:30);rc={x,t:out.getVideoTracks()[0]};
+  const out=cv.captureStream(rf?0:60);rc={x,t:out.getVideoTracks()[0]};
   let au=null;try{au=await navigator.mediaDevices.getUserMedia({audio:true});au.getAudioTracks().forEach(t=>out.addTrack(t))}catch(e){}
   const mt=['video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
   chunks=[];
