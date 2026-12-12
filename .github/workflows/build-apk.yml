@@ -29,7 +29,7 @@ jobs:
       - name: Pasang Capacitor
         run: |
           npm init -y
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor-community/media@8
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor-community/media@8 --legacy-peer-deps
 
       - name: Salin file web ke folder www
         run: |
@@ -56,12 +56,15 @@ jobs:
             exit 0
           fi
           echo "Ikon yang dipakai: $SRC"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick
+          IM=$(command -v magick || command -v convert)
           RES=android/app/src/main/res
           for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
             IFS=: read n s f <<< "$d"
-            convert "$SRC" -background '#FFC83D' -flatten -resize ${s}x${s}! "$RES/mipmap-$n/ic_launcher.png"
+            "$IM" "$SRC" -background '#FFC83D' -flatten -resize ${s}x${s}! "$RES/mipmap-$n/ic_launcher.png"
             cp "$RES/mipmap-$n/ic_launcher.png" "$RES/mipmap-$n/ic_launcher_round.png"
-            convert "$SRC" -resize ${f}x${f}! "$RES/mipmap-$n/ic_launcher_foreground.png"
+            "$IM" "$SRC" -resize ${f}x${f}! "$RES/mipmap-$n/ic_launcher_foreground.png"
           done
           mkdir -p "$RES/mipmap-anydpi-v26" "$RES/values"
           printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFC83D</color>\n</resources>\n' > "$RES/values/ic_launcher_background.xml"
