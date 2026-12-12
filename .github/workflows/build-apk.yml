@@ -45,13 +45,27 @@ jobs:
         run: |
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
 
-      - name: Buat ikon aplikasi (jika icon.png ada)
-        if: hashFiles('icon.png') != ''
+      - name: Pasang ikon aplikasi
         run: |
-          mkdir -p assets
-          cp icon.png assets/icon-only.png
-          npm install @capacitor/assets
-          npx capacitor-assets generate --android --iconBackgroundColor '#FFC83D' --iconBackgroundColorDark '#FFC83D'
+          SRC=$(find . -maxdepth 1 -type f \( -iname 'icon*.png' -o -iname 'ikon*.png' -o -iname 'logo*.png' \) | head -n 1)
+          if [ -z "$SRC" ]; then
+            SRC=$(find . -maxdepth 1 -type f -iname '*.png' | head -n 1)
+          fi
+          if [ -z "$SRC" ]; then
+            echo "::warning::Tidak ada file PNG di root repo, ikon bawaan dipakai"
+            exit 0
+          fi
+          echo "Ikon yang dipakai: $SRC"
+          RES=android/app/src/main/res
+          for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read n s f <<< "$d"
+            convert "$SRC" -background '#FFC83D' -flatten -resize ${s}x${s}! "$RES/mipmap-$n/ic_launcher.png"
+            cp "$RES/mipmap-$n/ic_launcher.png" "$RES/mipmap-$n/ic_launcher_round.png"
+            convert "$SRC" -resize ${f}x${f}! "$RES/mipmap-$n/ic_launcher_foreground.png"
+          done
+          mkdir -p "$RES/mipmap-anydpi-v26" "$RES/values"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFC83D</color>\n</resources>\n' > "$RES/values/ic_launcher_background.xml"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/ic_launcher_background"/>\n    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n</adaptive-icon>\n' | tee "$RES/mipmap-anydpi-v26/ic_launcher.xml" > "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
 
       - name: Sinkronkan ke Android
         run: npx cap sync android
