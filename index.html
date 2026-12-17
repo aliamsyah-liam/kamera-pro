@@ -205,7 +205,7 @@ async function start(){
     st.mir=g.facingMode?g.facingMode==='user':true;paintMir();fast=(g.frameRate||30)>=45;resetStab();runLoop();
     const big=Math.max(g.width||0,g.height||0);
     infoBase=big?`${big}×${Math.min(g.width,g.height)}${big<w*.9?' (terdekat)':''}`:'';$('#info').textContent=infoBase;
-    const z=$('#zoom');hw=!!c.zoom;st.dz=1;
+    const z=$('#zoom');hw=!!(c.zoom&&c.zoom.min<=2&&c.zoom.max>=2);st.dz=1;
     if(hw){z.min=c.zoom.min;z.max=Math.min(c.zoom.max,10);z.step=c.zoom.step||.1;z.value=g.zoom||c.zoom.min}
     else{z.min=1;z.max=5;z.step=.1;z.value=1}
     zl();view();
@@ -233,7 +233,10 @@ $('#aR').onclick=()=>{st.b=st.c=st.s=100;['#aB','#aC','#aS'].forEach(i=>$(i).val
 let hw=false;
 function zl(){$('#zl').textContent=(+$('#zoom').value).toFixed(1)+'x'}
 function setZoom(val){const z=$('#zoom');z.value=Math.max(+z.min,Math.min(+z.max,val));val=+z.value;
-  if(hw)track().applyConstraints({advanced:[{zoom:val}]}).catch(()=>{});else{st.dz=val;view()}zl()}
+  const dig=()=>{if(hw){hw=false;track().applyConstraints({advanced:[{zoom:+z.min}]}).catch(()=>{});toast('Zoom digital dipakai')}st.dz=Math.max(1,+z.value);view()};
+  if(hw){track().applyConstraints({advanced:[{zoom:val}]}).catch(dig);
+    clearTimeout(setZoom.t);setZoom.t=setTimeout(()=>{if(!hw)return;const g=track().getSettings(),c=+z.value;if(g.zoom!=null&&Math.abs(g.zoom-c)>Math.max(.2,c*.1))dig()},600)}
+  else{st.dz=Math.max(1,val);view()}zl()}
 $('#zoom').oninput=e=>setZoom(+e.target.value);
 $('#zM').onclick=()=>setZoom(+$('#zoom').value-.5);
 $('#zP').onclick=()=>setZoom(+$('#zoom').value+.5);
@@ -257,7 +260,7 @@ function shoot(){
 async function startRec(){
   const w=v.videoWidth,h=v.videoHeight,x=cv.getContext('2d');if(!w)return;cv.width=w;cv.height=h;
   const rf=!!(window.CanvasCaptureMediaStreamTrack&&CanvasCaptureMediaStreamTrack.prototype.requestFrame);
-  const rawRec=!STB[st.stab]&&idle()&&st.dz===1;
+  const rawRec=!STB[st.stab]&&idle()&&st.dz===1&&hw;
   const out=rawRec?new MediaStream(st.stream.getVideoTracks()):cv.captureStream(rf?0:60);
   rc=rawRec?null:{x,t:out.getVideoTracks()[0]};document.body.classList.toggle('lock',rawRec);
   let au=null;try{au=await navigator.mediaDevices.getUserMedia({audio:true});au.getAudioTracks().forEach(t=>out.addTrack(t))}catch(e){}
